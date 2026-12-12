@@ -139,6 +139,226 @@
       ]
     },
     {
+      "name": "Prepare Google Sheets row",
+      "id": "5c76d9f7-642f-480b-be31-254ad96b0027",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "const record = $('Route and escalate').first().json;\nconst row = {\n  ticket_id: 'AV-' + $execution.id,\n  created_at: new Date().toISOString(),\n  source: record.source == null ? '' : String(record.source),\n  raw_message: record.raw_message,\n  category: record.category ?? '',\n  priority: record.priority ?? '',\n  confidence: record.confidence ?? '',\n  core_issue: record.core_issue ?? '',\n  extracted_entities: JSON.stringify(record.extracted_entities),\n  urgency_signal: record.urgency_signal ?? '',\n  summary: record.summary ?? '',\n  routing_destination: record.routing_destination,\n  escalation_flag: record.escalation_flag,\n  escalation_reason: record.escalation_reason ?? '',\n  record_json: JSON.stringify(record),\n};\nreturn [{json: row}];"
+      },
+      "position": [
+        1460,
+        -80
+      ]
+    },
+    {
+      "name": "Save to Google Sheets",
+      "id": "5c76d9f7-642f-480b-be31-254ad96b0028",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "parameters": {
+        "authentication": "oAuth2",
+        "resource": "sheet",
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_WITH_SPREADSHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Tickets"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "ticket_id": "={{ $('Prepare Google Sheets row').first(0, 0).json.ticket_id }}",
+            "created_at": "={{ $('Prepare Google Sheets row').first(0, 0).json.created_at }}",
+            "source": "={{ $('Prepare Google Sheets row').first(0, 0).json.source }}",
+            "raw_message": "={{ $('Prepare Google Sheets row').first(0, 0).json.raw_message }}",
+            "category": "={{ $('Prepare Google Sheets row').first(0, 0).json.category }}",
+            "priority": "={{ $('Prepare Google Sheets row').first(0, 0).json.priority }}",
+            "confidence": "={{ $('Prepare Google Sheets row').first(0, 0).json.confidence }}",
+            "core_issue": "={{ $('Prepare Google Sheets row').first(0, 0).json.core_issue }}",
+            "extracted_entities": "={{ $('Prepare Google Sheets row').first(0, 0).json.extracted_entities }}",
+            "urgency_signal": "={{ $('Prepare Google Sheets row').first(0, 0).json.urgency_signal }}",
+            "summary": "={{ $('Prepare Google Sheets row').first(0, 0).json.summary }}",
+            "routing_destination": "={{ $('Prepare Google Sheets row').first(0, 0).json.routing_destination }}",
+            "escalation_flag": "={{ $('Prepare Google Sheets row').first(0, 0).json.escalation_flag }}",
+            "escalation_reason": "={{ $('Prepare Google Sheets row').first(0, 0).json.escalation_reason }}",
+            "record_json": "={{ $('Prepare Google Sheets row').first(0, 0).json.record_json }}"
+          },
+          "matchingColumns": [
+            "ticket_id"
+          ],
+          "schema": [
+            {
+              "id": "ticket_id",
+              "displayName": "ticket_id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "created_at",
+              "displayName": "created_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "source",
+              "displayName": "source",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "raw_message",
+              "displayName": "raw_message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "category",
+              "displayName": "category",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "priority",
+              "displayName": "priority",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "confidence",
+              "displayName": "confidence",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "core_issue",
+              "displayName": "core_issue",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "extracted_entities",
+              "displayName": "extracted_entities",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "urgency_signal",
+              "displayName": "urgency_signal",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "summary",
+              "displayName": "summary",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "routing_destination",
+              "displayName": "routing_destination",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "escalation_flag",
+              "displayName": "escalation_flag",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "escalation_reason",
+              "displayName": "escalation_reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "record_json",
+              "displayName": "record_json",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "cellFormat": "RAW",
+          "useAppend": true
+        }
+      },
+      "position": [
+        1710,
+        -80
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
       "name": "Return record",
       "id": "00000000-0000-4000-8000-000000000007",
       "type": "n8n-nodes-base.respondToWebhook",
@@ -149,8 +369,75 @@
         "options": {}
       },
       "position": [
-        1450,
-        -80
+        1990,
+        -190
+      ]
+    },
+    {
+      "name": "Retry transient failure?",
+      "id": "5c76d9f7-642f-480b-be31-254ad96b0020",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "transient",
+              "leftValue": "={{ $runIndex === 0 && (() => {\n  const e = $json.error ?? $json;\n  const status = Number(e.httpCode || e.statusCode || e.cause?.statusCode);\n  if (status) return [408, 429, 500, 502, 503, 504].includes(status);\n  const message = String(e.message ?? e);\n  return /\\b(408|429|500|502|503|504|ETIMEDOUT|ECONNRESET|EAI_AGAIN|ECONNREFUSED)\\b|too many requests|service unavailable|timed out/i.test(message);\n})() }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "position": [
+        1960,
+        130
+      ]
+    },
+    {
+      "name": "Wait before retry",
+      "id": "5c76d9f7-642f-480b-be31-254ad96b0021",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": 3,
+        "unit": "seconds"
+      },
+      "position": [
+        1710,
+        330
+      ],
+      "webhookId": "b0e86aab-c70b-419c-bc8b-5aa64edd912a"
+    },
+    {
+      "name": "Report Sheets failure",
+      "id": "5c76d9f7-642f-480b-be31-254ad96b0022",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { ticket_id: $('Prepare Google Sheets row').first(0, 0).json.ticket_id, status: 'sheets_write_failed', local_saved: true } }}",
+        "options": {
+          "responseCode": 503
+        }
+      },
+      "position": [
+        2220,
+        240
       ]
     }
   ],
@@ -221,7 +508,65 @@
       "main": [
         [
           {
+            "node": "Prepare Google Sheets row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Google Sheets row": {
+      "main": [
+        [
+          {
+            "node": "Save to Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save to Google Sheets": {
+      "main": [
+        [
+          {
             "node": "Return record",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Retry transient failure?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Retry transient failure?": {
+      "main": [
+        [
+          {
+            "node": "Wait before retry",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Report Sheets failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait before retry": {
+      "main": [
+        [
+          {
+            "node": "Save to Google Sheets",
             "type": "main",
             "index": 0
           }

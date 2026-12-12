@@ -1,6 +1,6 @@
 # ArcVault
 
-One self-hosted n8n workflow classifies customer messages with local Mistral, writes each decision to a team queue and returns the saved record.
+One self-hosted n8n workflow classifies customer messages with local Mistral, writes each decision to a local JSON queue, upserts it in Google Sheets and returns the original record.
 
 ## Local setup
 
@@ -22,10 +22,25 @@ n8n.cmd start
 
 The separate profile and ports avoid conflicts with an existing n8n instance. IPv4 preference lets Node reach Ollama at `http://localhost:11434/api/chat`.
 
-1. Open [n8n](http://localhost:5689) and complete local owner setup if prompted. Open ArcVault if already imported. Otherwise create a workflow and select **Import from File** from the workflow menu. Choose `workflows/arcvault-triage.json`.
+1. Open [n8n](http://localhost:5689) and complete local owner setup if prompted. Back up any unsaved editor changes. Open the existing ArcVault draft or create a workflow on a fresh instance. Replace the draft canvas with the updated export using **Import from File** from the workflow menu. Choose `workflows/arcvault-triage.json`. Check for exactly one Intake and the two Sheets steps. Keep the previous published version active during manual tests. Only one workflow can own the production path.
 2. In **Triage with Mistral**, check the JSON body model tag `mistral-local:v0.3` against the tags response. Change it only if your local Mistral Instruct tag differs.
 3. In **Save to queue**, replace `C:/Users/ar816/Projects/ArcVault-n8n/output/` if needed with the absolute output directory using forward slashes and a trailing slash. Keep the rest of the expression.
-4. Save and **Publish** to activate the production webhook. Inspect individual runs under **Executions**.
+4. Complete the Google setup below before publishing. The portable export has a placeholder document ID and no credential binding.
+
+## Connect Google Sheets
+
+1. Open [Google Cloud Console](https://console.cloud.google.com/), select or create a project and enable **Google Sheets API** and **Google Drive API** under **APIs & Services → Library**.
+2. In **Google Auth Platform**, set up branding with an app name and support and developer email addresses. Choose Internal for an eligible organization or External for a personal account. During external testing add the account that will authorize n8n under **Audience → Test users**. Configure data access for the scopes requested by the Google Sheets credential. Follow [n8n's OAuth guide](https://docs.n8n.io/integrations/builtin/credentials/google/oauth-single-service/).
+3. In **Save to Google Sheets**, choose OAuth2 and create a **Google Sheets OAuth2 API** credential. Copy its displayed OAuth Redirect URL exactly. For this local setup it normally resembles `http://localhost:5689/rest/oauth2-credential/callback`.
+4. In Google Auth Platform → Clients, create a **Web application** OAuth client. Add that URL under **Authorized redirect URIs** and save. Paste the client ID and secret only into the n8n credential form. Click **Sign in with Google**, select an account with edit access to the spreadsheet, review the permissions, authorize and save. The Drive connector used to prepare the sheet does not authorize n8n.
+5. Use **ArcVault - Support Ticket Triage** in Drive. The tabs **Tickets** and **Tickets_Test** are already prepared. To recreate them, create a blank Google spreadsheet with that name, rename the first tab Tickets and import [tickets.csv](docs/tickets.csv) into A1 with comma separation. Duplicate the empty tab as Tickets_Test. Keep the following row in A1:O1 in both tabs.
+
+```csv
+ticket_id,created_at,source,raw_message,category,priority,confidence,core_issue,extracted_entities,urgency_signal,summary,routing_destination,escalation_flag,escalation_reason,record_json
+```
+
+6. In **Save to Google Sheets**, choose **Document → By ID**. Replace `REPLACE_WITH_SPREADSHEET_ID` with the portion of the spreadsheet URL between `/d/` and `/edit`. Set **Sheet → By Name** to `Tickets_Test` initially. Retain **Append or Update Row**, matching on `ticket_id`, manual mapping and **Cell Format → Let n8n format** (`RAW`). If refreshing fields resets mappings, restore all 15 expressions from the export. See [field mapping](docs/architecture.md#sheets-field-mapping).
+7. Use **Execute Workflow** to listen once and run the example below with `/webhook-test/` in place of `/webhook/`. Verify a row in Tickets_Test, a matching local file and a JSON response. Repeat the listener step for every manual request. Complete [integration checks](tests/RESULTS.md) before switching to **Tickets**, saving and publishing. Inspect published runs under **Executions**.
 
 ## Send a request
 
@@ -40,7 +55,35 @@ function Submit-ArcVaultRequest($source, $message) {
 Submit-ArcVaultRequest 'Email' 'How can I configure notifications?'
 ```
 
-## Replay the five samples
+Example successful response from the original login sample in [results.json](results.json)
+
+```json
+{
+  "source": "Email",
+  "raw_message": "Hi, I tried logging in this morning and keep getting a 403 error. My account is arcvault.io/user/jsmith. This started after your update last Tuesday.",
+  "category": "Bug Report",
+  "priority": "Medium",
+  "confidence": 0.95,
+  "core_issue": "The customer is experiencing a login issue with a 403 error.",
+  "extracted_entities": [
+    "403",
+    "arcvault.io/user/jsmith"
+  ],
+  "urgency_signal": "None stated",
+  "summary": "The customer is experiencing a login issue with a 403 error. The problem started after the update last Tuesday.",
+  "escalation_flag": false,
+  "routing_destination": "Engineering",
+  "escalation_reason": null
+}
+```
+
+Missing or blank messages return 400 without writing. A failed Sheets operation returns 503 with a body such as `{"ticket_id":"AV-123","status":"sheets_write_failed","local_saved":true}`. Look for `output/<queue>/*-123.json` and check column A before resubmitting. One transient retry reuses the ID. A new POST creates a new ID. Model failures still reach both destinations as human escalations with blank analysis cells and original JSON nulls.
+
+## Tests and replay
+
+Run `node --test tests/sheets.test.cjs` from this repository with the installed n8n package. This uses a mocked Google transport and deterministic model fixtures. See [results and live test procedure](tests/RESULTS.md) for prerequisites and remaining checks.
+
+**Use Tickets_Test for replay.** Run the following only on an isolated instance published with that tab selected. Never point bulk evaluation traffic at Tickets.
 
 Use the original inputs in [results.json](results.json) with the function above. Only source and message are sent. Each replay writes fresh files under `output/<queue>/` and leaves the submitted results unchanged.
 
