@@ -1,1 +1,1 @@
-ticket_id,created_at,source,raw_message,category,priority,confidence,extracted_signal,summary,routing_destination,record_json
+ticket_id,created_at,source,raw_message,category,priority,confidence,core_issue,extracted_entities,urgency_signal,summary,routing_destination,escalation_flag,escalation_reason,record_json

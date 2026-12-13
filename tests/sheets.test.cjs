@@ -74,7 +74,7 @@ async function submit(overrides={}, options={}) {
   const rows = options.rows ?? [];
   const before = rows.length;
   const results = {Intake:{body}};
-  const $ = name => ({first:()=>({json:results[name]})});
+  const $ = name => ({first:()=>({json:results[name]}),isExecuted:Object.hasOwn(results,name)});
   const execution = {id:String(++id)};
   function evaluate(expression, json, run=0) {
     return Function('$','$json','$runIndex','$execution','$now','return ('+expression.slice(3,-2)+')')(
@@ -82,21 +82,31 @@ async function submit(overrides={}, options={}) {
   }
   const condition = name => params(name).conditions.conditions[0].leftValue;
   const code = (name,json) => Function('$','$json','$execution',params(name).jsCode)($,json,execution)[0].json;
-  if (!evaluate(condition('Message present?'),{body})) {
+  const response = params('Return record');
+  const url = evaluate(params('Triage with Mistral').url,{body});
+  if (!url) {
+    assert.throws(()=>code('Route and escalate',{error:'invalid input'}),/non-empty message/);
     assert.equal(rows.length,before);
-    return {status:params('Reject empty message').options.responseCode,rows};
+    const error = {error:'invalid input'};
+    assert.match(evaluate(response.responseBody,error).error,/non-empty message/);
+    return {status:evaluate(response.options.responseCode,error),rows};
   }
-  const model = options.model ?? {message:{content:JSON.stringify({...fixture,...overrides})}};
+  assert.equal(url,'http://localhost:11434/api/chat');
+  const model = options.model ?? {created_at:'2026-01-01T00:00:00.000Z',message:{content:JSON.stringify({...fixture,...overrides})}};
+  results['Triage with Mistral'] = model;
   const record = results['Route and escalate'] = code('Route and escalate',model);
-  const file = evaluate(params('Save to queue').fileName);
+  const file = evaluate(params('Save JSON locally').fileName);
   const local = path.join(temp,path.basename(file));
   fs.writeFileSync(local, JSON.stringify(record),{flag:'wx'});
-  const prepared = results['Prepare Google Sheets row'] = code('Prepare Google Sheets row',{});
-  assert.deepEqual(Object.keys(prepared),headers);
-  assert.equal(prepared.ticket_id,'AV-'+execution.id);
-  assert.equal(new Date(prepared.created_at).toISOString(),prepared.created_at);
-  const row = Object.fromEntries(Object.entries(sheet.parameters.columns.value).map(([k,v])=>[k,evaluate(v)]));
-  assert.deepEqual(row,prepared);
+  results['Save JSON locally'] = {fileName:file};
+  const mapRow = input => Object.fromEntries(Object.entries(sheet.parameters.columns.value)
+    .map(([k,v])=>[k,evaluate(v,input)]));
+  const row = mapRow(record);
+  assert.deepEqual(Object.keys(row),headers);
+  assert.equal(row.ticket_id,'AV-'+execution.id);
+  assert.ok(Number.isFinite(Date.parse(row.created_at)));
+  assert.deepEqual(mapRow({error:'retry'}),row);
+  if (model.created_at) assert.equal(row.created_at,model.created_at);
   let attempts = 0;
   while (true) {
     const error = await save(row,rows,(options.failures ?? [])[attempts++]);
@@ -112,40 +122,47 @@ async function submit(overrides={}, options={}) {
   assert.equal(rows.length,before+1);
   assert.deepEqual(rows.at(-1),Object.values(row));
   assert.deepEqual(JSON.parse(row.record_json),record);
-  assert.deepEqual(JSON.parse(row.extracted_signal),record.extracted_signal);
+  assert.deepEqual(JSON.parse(row.extracted_entities),record.extracted_entities);
   assert.deepEqual(JSON.parse(fs.readFileSync(local)),record);
-  assert.deepEqual(evaluate(params('Return record').responseBody),record);
+  assert.equal(evaluate(response.options.responseCode,results['Save JSON locally']),200);
+  assert.deepEqual(evaluate(response.responseBody,results['Save JSON locally']),record);
   assert.equal(record.priority,record.category ? (overrides.priority ?? fixture.priority) : null);
   assert.equal(row.priority,record.priority ?? '');
   assert.equal(row.confidence,record.confidence ?? '');
-  assert.deepEqual(Object.keys(record),['source','raw_message','category','priority','confidence','extracted_signal','summary','routing_destination']);
+  assert.deepEqual(Object.keys(record),['source','raw_message','category','priority','confidence',
+    'core_issue','extracted_entities','urgency_signal','summary','escalation_flag','routing_destination','escalation_reason']);
+  assert.equal(row.core_issue,record.core_issue ?? '');
+  assert.equal(row.urgency_signal,record.urgency_signal ?? '');
+  assert.equal(row.escalation_flag,record.escalation_flag);
+  assert.equal(row.escalation_reason,record.escalation_reason ?? '');
+  assert.equal(record.core_issue,record.category ? fixture.summary.first : null);
+  assert.equal(record.urgency_signal,record.category ? fixture.urgency_signal : null);
   assert.equal(row.raw_message,body.message);
   assert.equal(row.summary,record.summary ?? '');
   return {row,record,rows,attempts};
 }
 
 test('Workflow wiring and schema',()=>{
-  assert.equal(headers.length,11);
+  assert.equal(headers.length,15);
+  assert.deepEqual(workflow.nodes.filter(n=>n.type.endsWith('.httpRequest')).map(n=>n.name),['Triage with Mistral']);
+  assert.equal(node('Triage with Mistral').onError,'continueRegularOutput');
   assert.deepEqual(sheet.parameters.columns.schema.map(s=>s.id),headers);
   assert.deepEqual(sheet.parameters.columns.matchingColumns,['ticket_id']);
   assert.equal(sheet.onError,'continueErrorOutput');
   assert.equal(sheet.parameters.sheetName.value,'Tickets');
-  for (const [from,...to] of [
-    ['Intake','Message present?'],['Message present?','Triage with Mistral','Reject empty message'],
-    ['Triage with Mistral','Gemini review','Validate and score evaluation'],
-    ['Gemini review','Validate and score evaluation'],
-    ['Validate and score evaluation','Refinement needed?'],
-    ['Refinement needed?','Refine with Mistral','Route and escalate'],
-    ['Refine with Mistral','Final Gemini review','Validate final evaluation'],
-    ['Final Gemini review','Validate final evaluation'],
-    ['Validate final evaluation','Select candidate or escalate'],
-    ['Select candidate or escalate','Route and escalate'],
-    ['Route and escalate','Encode record'],
-    ['Encode record','Save to queue'],['Save to queue','Build audit'],
-    ['Build audit','Encode audit'],['Encode audit','Save audit'],['Save audit','Prepare Google Sheets row'],
-    ['Prepare Google Sheets row',sheet.name],[sheet.name,'Return record','Retry transient failure?'],
-    ['Retry transient failure?','Wait before retry','Report Sheets failure'],['Wait before retry',sheet.name],
-  ]) assert.deepEqual(workflow.connections[from].main.map(branch=>branch[0].node),to);
+  const links = name => workflow.connections[name].main.map(branch=>branch.map(link=>link.node));
+  assert.deepEqual(links('Intake'),[['Triage with Mistral']]);
+  assert.deepEqual(links('Triage with Mistral'),[['Route and escalate']]);
+  assert.deepEqual(links('Route and escalate'),[['Encode record',sheet.name],['Return record']]);
+  assert.deepEqual(links('Encode record'),[['Save JSON locally']]);
+  assert.deepEqual(links('Save JSON locally'),[['Merge']]);
+  assert.deepEqual(links(sheet.name),[['Merge'],['Retry transient failure?']]);
+  assert.equal(workflow.connections['Save JSON locally'].main[0][0].index,0);
+  assert.equal(workflow.connections[sheet.name].main[0][0].index,1);
+  assert.equal(params('Merge').chooseBranchMode,'waitForAll');
+  assert.deepEqual(links('Merge'),[['Return record']]);
+  assert.deepEqual(links('Retry transient failure?'),[['Wait before retry'],['Report Sheets failure']]);
+  assert.deepEqual(links('Wait before retry'),[[sheet.name]]);
 });
 for (const [label,fields,destination] of [
   ['Bug',{},'Engineering'],['Feature',{category:'Feature Request',priority:'Low'},'Product'],
@@ -158,15 +175,19 @@ for (const [label,fields,destination] of [
 ]) test(label,async()=>{
   const {row} = await submit(fields);
   assert.equal(row.routing_destination,destination);
-  assert.ok(!Object.hasOwn(row,'escalation_reason'));
+  assert.equal(row.escalation_flag,destination===human);
+  assert.equal(Boolean(row.escalation_reason),row.escalation_flag);
 });
-for (const body of [{},{message:' \n '}]) test('Reject '+JSON.stringify(body),async()=>{
+for (const body of [{},{message:42},{message:' \n '}]) test('Reject '+JSON.stringify(body),async()=>{
   assert.deepEqual(await submit({},{body}),{status:400,rows:[]});
 });
-for (const [label,model] of [['Offline',{error:'timeout'}],['Malformed',{message:{content:'{'}}]]) {
+for (const [label,model] of [['Offline',{error:'timeout'}],['Malformed',{message:{content:'{'}}],
+  ['Unexpected fields',{message:{content:JSON.stringify({...fixture,extra:true})}}]]) {
   test(label,async()=>{
     const {row,record}=await submit({},{model});
     assert.equal(row.routing_destination,human);
+    assert.equal(row.escalation_flag,true);
+    assert.equal(row.escalation_reason,model.error ? 'Model inference failed' : 'Invalid model output');
     assert.equal(row.summary,'');
     assert.equal(record.summary,null);
     assert.equal(record.confidence,null);
@@ -179,7 +200,7 @@ test('Temporary error',async()=>assert.equal((await submit({},{failures:[503]}))
 test('Retry exhausted',async()=>assert.deepEqual(await submit({},{failures:[429,503]}),{status:503,attempts:2,rows:[]}));
 test('Lost acknowledgement upserts same ID',async()=>assert.equal((await submit({},{failures:['lost']})).attempts,2));
 test('Multiline',async()=>assert.equal((await submit({},{body:{message:'a\nb'}})).row.raw_message,'a\nb'));
-test('Multiple entities',async()=>assert.deepEqual(JSON.parse((await submit()).row.extracted_signal),fixture.extracted_entities));
+test('Multiple entities',async()=>assert.deepEqual(JSON.parse((await submit()).row.extracted_entities),fixture.extracted_entities));
 test('Formula text',async()=>{
   const body={source:'+1',message:'=1+2'};
   assert.equal((await submit({},{body})).row.raw_message,body.message);
@@ -192,4 +213,5 @@ test('Sequential submissions',async()=>{
 test('Multiple escalation triggers',async()=>{
   const {row}=await submit({...billing,charged:'1300',confidence:0,active_disruption:true});
   assert.equal(row.routing_destination,human);
+  assert.equal(row.escalation_reason,'Confidence below 0.70; Active service disruption; Billing discrepancy exceeds $500');
 });

@@ -19,12 +19,13 @@ def load_cases():
     if not all(line.startswith("- ") for line in lines):
         raise ValueError("Expected one '- {JSON object}' per YAML line")
     cases = [json.loads(line[2:]) for line in lines]
-    assert len(cases) == len({c["message"] for c in cases}) == len({c["id"] for c in cases}) == 300
-    for split, count in [("dev", 4), ("heldout", 16)]:
-        counts = Counter((c["expected"]["category"], c["source"]) for c in cases if c["split"] == split)
-        assert counts == Counter({(label, src): count for label in LABELS
-                                  for src in ["Email", "Support Portal", "Web Form"]})
-    return sorted(cases, key=lambda c: c["split"])
+    if len(cases) != 300 or any(len({c[key] for c in cases}) != 300 for key in ("id", "message")):
+        raise ValueError("Expected 300 unique IDs and messages")
+    counts = Counter((c["expected"]["category"], c["source"]) for c in cases)
+    if counts != Counter({(label, src): 20 for label in LABELS
+                          for src in ["Email", "Support Portal", "Web Form"]}):
+        raise ValueError("Expected 20 tickets per category and channel across the entire bank")
+    return cases
 
 
 def chat(body):
@@ -42,7 +43,7 @@ readline.createInterface({input: process.stdin}).on('line', line => {
   const [body, response] = JSON.parse(line);
   const output = route(() => ({first: () => ({json: {body}})}), response);
   const record = output[0].json;
-  console.log(JSON.stringify({...record, escalation_flag:record.routing_destination === 'Human Escalation'}));
+  console.log(JSON.stringify(record));
 });
 """
 
@@ -78,6 +79,13 @@ def scores(rows, field, label):
             2 * tp / (predicted + actual or 1), actual)
 
 
+def category_metrics(rows):
+    metrics = {label:scores(rows, "category", label) for label in LABELS}
+    avg = [sum(col)/len(metrics) for col in zip(*metrics.values())]
+    metrics["Category macro average"] = (*avg[:3], len(rows))
+    return metrics
+
+
 def section(rows, title):
     n = len(rows)
     out = [f"## {title} ({n})", "", "| Metric | Correct | Rate |", "|---|---:|---:|"]
@@ -87,9 +95,7 @@ def section(rows, title):
     valid = sum(r["category"] is not None for c,r in rows)
     out += [f"| Accepted model output | {valid}/{n} | {valid/n:.1%} |", "",
             "| Class | Precision | Recall | F1 | Support |", "|---|---:|---:|---:|---:|"]
-    metrics = {label:scores(rows, "category", label) for label in LABELS}
-    avg = [sum(col)/len(metrics) for col in zip(*metrics.values())]
-    metrics["Category macro average"] = (*avg[:3], n)
+    metrics = category_metrics(rows)
     metrics["Human escalation"] = scores(rows, "escalation_flag", True)
     for label,(p,r,f,s) in metrics.items():
         out.append(f"| {label} | {p:.1%} | {r:.1%} | {f:.1%} | {s} |")
@@ -120,26 +126,23 @@ def report(results, body):
            "", "Run `python evaluation/evaluate.py` from the repository with Node.js installed and Ollama running. "
            "The script sends customer text with the exported prompt and schema, then executes the workflow routing JavaScript. "
            "It bypasses the webhook, Google Sheets and queue files. A partial report is refreshed every ten cases.", ""]
-    for split,title in [("heldout","Held-out results"),("dev","Development results")]:
-        rows = [(c,r) for c,r in results if c["split"] == split]
-        if rows:
-            out.extend(section(rows, title))
+    out.extend(section(results, "All cases" if len(results) == 300 else "Partial results"))
     out += ["## Interpretation", "",
-            "Synthetic labels were fixed before inference. Each category has 12 development and 48 held-out cases, "
+            "Synthetic labels were fixed before inference. Each category has 60 cases, "
             "balanced across three channels. Neither labels nor channels enter the prompt. The five official examples are separate.",
             "", "Accuracy is exact agreement. Precision measures correct predictions among predictions of that label. "
             "Recall measures detected cases among actual cases. F1 is their harmonic mean. Undefined ratios count as zero. "
             "Macro scores weight each category equally. Invalid outputs count as classification errors and retain the workflow fallback.",
             "", "Priority agreement uses the current reference labels. Review ambiguous cases before interpreting a mismatch. "
             "A low-confidence fallback can reduce routing accuracy while following policy.",
-            "", "The held-out split was also used in the earlier evaluation. This is a regression comparison. These cases are synthetic and balanced, so the scores do not estimate live traffic performance. "
+            "", "The same bank was used in earlier evaluations. This is a regression comparison. These cases are synthetic and balanced, so the scores do not estimate live traffic performance. "
             "The test does not grade summary factuality, extraction completeness or confidence calibration.",
             "", "## Disagreements", "", "Only differing fields are shown, expected → predicted. Look up the ID in dataset.yaml.", "",
-            "| Split | ID | Differences |", "|---|---|---|"]
+            "| ID | Differences |", "|---|---|"]
     for c,r in results:
         diffs = [f"{k} {c['expected'][k]} → {r[k]}" for k in FIELDS if c["expected"][k] != r[k]]
         if diffs:
-            out.append(f"| {c['split']} | {c['id']} | " + " · ".join(diffs) + " |")
+            out.append(f"| {c['id']} | " + " · ".join(diffs) + " |")
     REPORT.write_text("\n".join(out)+"\n", encoding="utf-8")
 
 
