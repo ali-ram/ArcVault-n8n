@@ -112,42 +112,53 @@ async function submit(overrides={}, options={}) {
   assert.equal(rows.length,before+1);
   assert.deepEqual(rows.at(-1),Object.values(row));
   assert.deepEqual(JSON.parse(row.record_json),record);
-  assert.deepEqual(JSON.parse(row.extracted_entities),record.extracted_entities);
+  assert.deepEqual(JSON.parse(row.extracted_signal),record.extracted_signal);
   assert.deepEqual(JSON.parse(fs.readFileSync(local)),record);
   assert.deepEqual(evaluate(params('Return record').responseBody),record);
+  assert.equal(record.priority,record.category ? (overrides.priority ?? fixture.priority) : null);
+  assert.equal(row.priority,record.priority ?? '');
   assert.equal(row.confidence,record.confidence ?? '');
-  assert.equal(row.escalation_flag,record.escalation_flag);
+  assert.deepEqual(Object.keys(record),['source','raw_message','category','priority','confidence','extracted_signal','summary','routing_destination']);
   assert.equal(row.raw_message,body.message);
   assert.equal(row.summary,record.summary ?? '');
   return {row,record,rows,attempts};
 }
 
 test('Workflow wiring and schema',()=>{
-  assert.equal(headers.length,15);
+  assert.equal(headers.length,11);
   assert.deepEqual(sheet.parameters.columns.schema.map(s=>s.id),headers);
   assert.deepEqual(sheet.parameters.columns.matchingColumns,['ticket_id']);
   assert.equal(sheet.onError,'continueErrorOutput');
   assert.equal(sheet.parameters.sheetName.value,'Tickets');
   for (const [from,...to] of [
     ['Intake','Message present?'],['Message present?','Triage with Mistral','Reject empty message'],
-    ['Triage with Mistral','Route and escalate'],['Route and escalate','Encode record'],
-    ['Encode record','Save to queue'],['Save to queue','Prepare Google Sheets row'],
+    ['Triage with Mistral','Gemini review','Validate and score evaluation'],
+    ['Gemini review','Validate and score evaluation'],
+    ['Validate and score evaluation','Refinement needed?'],
+    ['Refinement needed?','Refine with Mistral','Route and escalate'],
+    ['Refine with Mistral','Final Gemini review','Validate final evaluation'],
+    ['Final Gemini review','Validate final evaluation'],
+    ['Validate final evaluation','Select candidate or escalate'],
+    ['Select candidate or escalate','Route and escalate'],
+    ['Route and escalate','Encode record'],
+    ['Encode record','Save to queue'],['Save to queue','Build audit'],
+    ['Build audit','Encode audit'],['Encode audit','Save audit'],['Save audit','Prepare Google Sheets row'],
     ['Prepare Google Sheets row',sheet.name],[sheet.name,'Return record','Retry transient failure?'],
     ['Retry transient failure?','Wait before retry','Report Sheets failure'],['Wait before retry',sheet.name],
   ]) assert.deepEqual(workflow.connections[from].main.map(branch=>branch[0].node),to);
 });
 for (const [label,fields,destination] of [
-  ['Bug',{},'Engineering'],['Feature',{category:'Feature Request'},'Product'],
+  ['Bug',{},'Engineering'],['Feature',{category:'Feature Request',priority:'Low'},'Product'],
   ['Technical',{category:'Technical Question'},'IT/Security'],
   ['Billing',{category:'Billing Issue',charged:'900'},'Billing'],
-  ['Outage',{category:'Incident/Outage',active_disruption:true},human],
+  ['Outage',{category:'Incident/Outage',priority:'High',active_disruption:true},human],
   ['Low confidence',{confidence:0.69},human],
   ['Above $500',{...billing,expected:'699.99'},human],
   ['Exactly $500',billing,'Billing'],['Exactly 0.70',{confidence:0.70},'Engineering'],
 ]) test(label,async()=>{
   const {row} = await submit(fields);
   assert.equal(row.routing_destination,destination);
-  assert.equal(row.escalation_flag,destination===human);
+  assert.ok(!Object.hasOwn(row,'escalation_reason'));
 });
 for (const body of [{},{message:' \n '}]) test('Reject '+JSON.stringify(body),async()=>{
   assert.deepEqual(await submit({},{body}),{status:400,rows:[]});
@@ -168,7 +179,7 @@ test('Temporary error',async()=>assert.equal((await submit({},{failures:[503]}))
 test('Retry exhausted',async()=>assert.deepEqual(await submit({},{failures:[429,503]}),{status:503,attempts:2,rows:[]}));
 test('Lost acknowledgement upserts same ID',async()=>assert.equal((await submit({},{failures:['lost']})).attempts,2));
 test('Multiline',async()=>assert.equal((await submit({},{body:{message:'a\nb'}})).row.raw_message,'a\nb'));
-test('Multiple entities',async()=>assert.deepEqual(JSON.parse((await submit()).row.extracted_entities),fixture.extracted_entities));
+test('Multiple entities',async()=>assert.deepEqual(JSON.parse((await submit()).row.extracted_signal),fixture.extracted_entities));
 test('Formula text',async()=>{
   const body={source:'+1',message:'=1+2'};
   assert.equal((await submit({},{body})).row.raw_message,body.message);
@@ -178,8 +189,7 @@ test('Sequential submissions',async()=>{
   for (let i=0;i<3;i++) await submit({},{rows});
   assert.equal(new Set(rows.map(r=>r[0])).size,3);
 });
-test('All applicable reasons',async()=>{
+test('Multiple escalation triggers',async()=>{
   const {row}=await submit({...billing,charged:'1300',confidence:0,active_disruption:true});
-  assert.equal(row.escalation_reason.split('; ').length,3);
+  assert.equal(row.routing_destination,human);
 });
-

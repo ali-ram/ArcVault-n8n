@@ -1,6 +1,16 @@
-# Google Sheets integration checks
+# ArcVault verification
 
-## Recorded results
+## Evaluator and optimizer (engine runs predate the eight-field output)
+
+- Node.js offline suite passed 37 checks including the 24 existing workflow and Sheets checks and 13 review checks. Run `node --test tests/*.test.cjs`.
+- Python comparison fixtures passed 5 checks for human authorization, isolated setup, incomplete runs, paired gains and losses, and missing human labels. Run `python -B tests/test_compare.py`.
+- In an isolated n8n 2.50.9 profile, imported and published a test copy with both model endpoints pointed at local HTTP fixtures, isolated disk writes and Sheets disabled. The first run exposed a text response parsing issue. Reading `data` fixed it. All 10 replay cases then passed. Blank input returned 400. Nine valid inputs wrote queue and audit files. These covered immediate acceptance, acceptance after one correction, below-threshold first candidate retained for humans, two vetoes, initial and refined generation failures, malformed initial JSON, and 401 on either Gemini call. Each 401 produced a single request at that stage.
+- The updated comparison collector and Markdown report ran on two isolated synthetic fixtures with real local Mistral and simulated Gemini. Verified one first-pass selection, one second-pass selection and reported generation tokens. These fixtures measure control flow only.
+- **Not run** — live Gemini requests, free quota and model entitlement verification, real Gemini plus Sheets end-to-end, human approval of the comparison bank, A/B/C measurement, factuality review and calibration. No API key was used. See [paired evaluation](../docs/evaluator.md#paired-evaluation). The [existing baseline](../evaluation/evaluation-report.md) is historical Mistral-only data.
+
+## Prior Google Sheets integration checks
+
+### Recorded results
 
 | Check | Passed | Failed | Scope |
 | --- | ---: | ---: | --- |
@@ -13,7 +23,7 @@
 | Isolated webhook smoke run | 6 | 0 | Temporary test copy with fixture nodes replacing model and Sheets |
 | Google Sheets header readback | 2 | 0 | Drive connector read A1:O2 on Tickets and Tickets_Test |
 
-**Unexecuted for the revised prompt** — live n8n-to-Google checks below. The [AI evaluation](../evaluation/evaluation-report.md) runs separately and sends no tickets to Google.
+**Unexecuted for the evaluator workflow** — live n8n-to-Google checks below. The [AI evaluation](../evaluation/evaluation-report.md) runs separately and sends no tickets to Google.
 
 Run `node --test tests/sheets.test.cjs` from the project root. Tested with Node 24.14.0 and the Windows npm installation of n8n 2.50.9. For a different installation set `N8N_HOME` to the n8n package directory containing node_modules/n8n-nodes-base. Only run against a trusted workflow export because the suite executes its JavaScript.
 
@@ -23,9 +33,9 @@ The separate engine smoke run exercised real Webhook, IF, Code, Convert to File,
 
 ## Live verification after authorization
 
-1. Follow the [README](../README.md) to connect a Google account. In the unpublished draft use Tickets_Test. Check the initial row count and confirm all 15 headers. Use synthetic data only. For repeated automated POSTs use a separate n8n profile with its own output directory and port, publish only there and point the README function at that instance. Never publish test fixtures to the operational workflow.
-2. With the normal model, replay the five original messages using the README. Inspect the corresponding executions and five new IDs. Compare the category, priority, destination, escalation and summary against the actual webhook responses. The outage should escalate. Confirm each record_json parses and matches both the response and the queue file ending in the execution ID. Check G is numeric and M is Boolean with ISNUMBER and ISLOGICAL in a separate scratch sheet.
-3. Send two more requests sequentially using the same source and a literal multiline message beginning with `=1+2`. Verify two distinct IDs, original newlines and literal text in D. Check ISFORMULA on the D cells from the scratch sheet returns FALSE. Inspect I for JSON arrays. POST `{}` and `{"message":"  "}` separately and verify HTTP 400, unchanged row count and no files.
+1. Follow the [README](../README.md) to connect a Google account. In the unpublished draft use Tickets_Test. Check the initial row count and confirm all 11 headers. Use synthetic data only. For repeated automated POSTs use a separate n8n profile with its own output directory and port, publish only there and point the README function at that instance. Never publish test fixtures to the operational workflow.
+2. With the normal model, replay the five original messages using the README. Inspect the corresponding executions and five new IDs. Compare the category, priority, confidence, destination and summary against the actual webhook responses. The outage should escalate. Confirm each record_json parses and matches both the response and the queue file ending in the execution ID. Check G is numeric and H contains the serialized extracted_signal array.
+3. Send two more requests sequentially using the same source and a literal multiline message beginning with `=1+2`. Verify two distinct IDs, original newlines and literal text in D. Check ISFORMULA on the D cells from the scratch sheet returns FALSE. Inspect H for JSON arrays. POST `{}` and `{"message":"  "}` separately and verify HTTP 400, unchanged row count and no files.
 4. For exact boundaries use manual test executions. Pin this single output item on **Triage with Mistral** in the draft using the output editor. Start **Execute Workflow** before each test POST to the test URL. Verify Billing with no escalation at both thresholds.
 
 ```json

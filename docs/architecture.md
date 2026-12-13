@@ -2,9 +2,11 @@
 
 ## System design
 
-A POST to `/webhook/arcvault/intake` starts one n8n execution. The IF node rejects missing, blank or non-string messages with HTTP 400. The webhook retains the original body while HTTP Request sends only the customer text and trusted system prompt to local Mistral. One non-streaming Ollama chat response supplies classification, entities, urgency, two summary sentences and escalation inputs under a JSON Schema.
+A POST to `/webhook/arcvault/intake` starts one n8n execution. The IF node rejects missing, blank or non-string messages with HTTP 400. The original body stays in n8n. **Triage with Mistral** generates the first record. **Gemini review** sends the original message and candidate with its embedded instruction and schema. **Validate and score evaluation** reads the generator output directly, checks the candidate and evidence, and scores the review. **Refinement needed?** sends only a valid quality rejection to the second branch. All other outcomes go directly to routing.
 
-The JavaScript node parses the response, checks field types and ranges, joins the sentences and applies policy. Convert to File encodes the final object. A disk write stores it in a fixed queue directory under a millisecond timestamp and execution ID before any remote write. Execution data lives in n8n during processing and may remain in its execution history. **Prepare Google Sheets row** takes the original Route and escalate object directly. **Save to Google Sheets** uses Google Sheets 4.7 with OAuth2 and upserts into Tickets. On success **Return record** returns the original object without storage metadata. Human escalations follow the same path. Invalid input bypasses both stores.
+**Refine with Mistral** uses the same system prompt and schema with the original ticket, prior candidate and corrections. **Final Gemini review** and **Validate final evaluation** repeat the [same checks](evaluator.md). **Select candidate or escalate** ranks non-vetoed candidates, preferring the first on ties. A winner below 85 supplies context for mandatory human review. A malformed result, model failure or two vetoes withhold predictions. Both generator error outputs lead to their respective validators. Neither branch loops. **Route and escalate** applies business policy even to accepted predictions.
+
+The code joins the summary sentences and applies deterministic policy. The disk nodes write the ticket under its queue and a separate `output/review-AV-<execution-id>.json` audit containing `initial` and optional `final` results, `refined`, `status` and `selectedAttempt` (1, 2 or null). Results include candidate, score, field evidence, feedback, validation errors when present, available generation duration and reported token usage. Missing selection yields null analysis fields and routes the ticket to Human Escalation. Google Sheets receives the eight ticket fields plus ticket_id, created_at and record_json. The webhook returns that original ticket after a successful upsert. Invalid inputs bypass all writes.
 
 ## Sheets field mapping
 
@@ -17,16 +19,12 @@ Each manually mapped column references the identically named field from the firs
 | C | source | Channel text |
 | D | raw_message | Original customer text including newlines |
 | E | category | Model label |
-| F | priority | Model label |
+| F | priority | Low, Medium or High, blank when unavailable |
 | G | confidence | Number from 0 to 1 |
-| H | core_issue | First summary sentence |
-| I | extracted_entities | JSON.stringify of entity array |
-| J | urgency_signal | Text |
-| K | summary | Existing two-sentence summary |
-| L | routing_destination | Final queue |
-| M | escalation_flag | Boolean |
-| N | escalation_reason | All matching reasons or blank |
-| O | record_json | JSON.stringify of the complete webhook record, preserving nulls |
+| H | extracted_signal | JSON text of the extracted_entities array |
+| I | summary | Existing two-sentence summary |
+| J | routing_destination | Final queue, including Human Escalation |
+| K | record_json | JSON.stringify of the complete webhook record, preserving nulls |
 
 Null fields display as empty cells, including the summary when analysis fails. [RAW input](https://developers.google.com/workspace/sheets/api/reference/rest/v4/ValueInputOption) keeps strings literal even if they begin with a formula character. Preserve this setting and reapply text safety if exporting to other spreadsheet tools.
 
@@ -44,13 +42,13 @@ Only the code selects a queue. A resolved incident can reach Engineering directl
 
 ## Escalation logic
 
-Any matching rule sends a single file to Human Escalation with the applicable reasons.
+Any matching rule sends a single file to Human Escalation.
 
 - Confidence below 0.70 indicates enough uncertainty to warrant review. This is a heuristic based on model self-assessment.
 - A reported active outage or significant disruption needs immediate human coordination regardless of confidence.
 - A billing difference above $500 warrants review for financial impact. JavaScript converts USD strings to integer cents and takes the absolute difference between charged and agreed prices. If the pair is incomplete, only an explicitly reported difference qualifies. A total by itself is insufficient.
 
-Equality at either threshold does not trigger that rule. If inference fails or the response fails validation, the original request goes to human review with unavailable classification fields set to null.
+Equality at either threshold does not trigger that rule. If inference fails or no generated response passes validation and evaluation, the original request goes to human review with unavailable classification fields set to null.
 
 ## Write failures and privacy
 
@@ -64,7 +62,7 @@ Customer text and identifiers leave the machine for Google. Limit sheet sharing 
 
 Sheets is lightweight assessment storage with limited capacity and no transactional guarantee across disk and Google. Upsert reads grow with the sheet. Monitor [API quotas](https://developers.google.com/workspace/sheets/api/limits), concurrent appends, cell sizes and total grid capacity. Archive older rows before reaching limits. A long message can make record_json exceed the cell limit even when individual fields fit. At production volume, use transactional storage with unique keys, reconcile partial writes and back off according to quota signals.
 
-A synchronous request waits for inference and disk I/O. Concurrent requests can saturate the local model and exceed client timeouts. Monitor queue depth, latency, disk space and failed writes. Use durable storage, bounded retries and idempotency keys to prevent loss or duplicate records on retry. Local inference avoids per-call API fees but consumes memory, compute and power. Size capacity against peak traffic and limit retention of sensitive execution data.
+A synchronous request waits for generation, remote inference, optional corrections and disk I/O. Model usage and latency increase with retries. Budget for a maximum of two Mistral calls and four Gemini requests per ticket including transport retries. There is no built-in pacing across requests. At scale use shared quota enforcement, deadlines, and asynchronous intake. Concurrent requests can saturate the local model and exceed client timeouts. Monitor queue depth, latency, disk space and failed writes. Use durable storage, bounded retries and idempotency keys to prevent loss or duplicate records on retry. Local inference avoids per-call API fees but consumes memory, compute and power. Size capacity against peak traffic and limit retention of sensitive execution data.
 
 ## Phase 2 improvements
 

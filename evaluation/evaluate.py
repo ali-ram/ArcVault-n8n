@@ -41,7 +41,8 @@ const route = Function('$', '$json', process.argv[1]);
 readline.createInterface({input: process.stdin}).on('line', line => {
   const [body, response] = JSON.parse(line);
   const output = route(() => ({first: () => ({json: {body}})}), response);
-  console.log(JSON.stringify(output[0].json));
+  const record = output[0].json;
+  console.log(JSON.stringify({...record, escalation_flag:record.routing_destination === 'Human Escalation'}));
 });
 """
 
@@ -129,9 +130,8 @@ def report(results, body):
             "", "Accuracy is exact agreement. Precision measures correct predictions among predictions of that label. "
             "Recall measures detected cases among actual cases. F1 is their harmonic mean. Undefined ratios count as zero. "
             "Macro scores weight each category equally. Invalid outputs count as classification errors and retain the workflow fallback.",
-            "", "The reference policy treats isolated failures and billing as Medium, guidance and suggestions as Low, "
-            "and broad interruptions as High even if resolved. Active incidents and USD discrepancies above $500 require review. "
-            "Priority agreement uses the original category-based labels. The revised prompt assesses impact independently, so a priority mismatch can reflect a policy difference. Reference labels assume clear intent. A low-confidence fallback can therefore reduce routing accuracy while following policy.",
+            "", "Priority agreement uses the current reference labels. Review ambiguous cases before interpreting a mismatch. "
+            "A low-confidence fallback can reduce routing accuracy while following policy.",
             "", "The held-out split was also used in the earlier evaluation. This is a regression comparison. These cases are synthetic and balanced, so the scores do not estimate live traffic performance. "
             "The test does not grade summary factuality, extraction completeness or confidence calibration.",
             "", "## Disagreements", "", "Only differing fields are shown, expected → predicted. Look up the ID in dataset.yaml.", "",
@@ -145,4 +145,3 @@ def report(results, body):
 
 if __name__ == "__main__":
     run()
-
