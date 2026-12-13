@@ -55,24 +55,25 @@ function Submit-ArcVaultRequest($source, $message) {
 Submit-ArcVaultRequest 'Email' 'How can I configure notifications?'
 ```
 
-Example successful response from the original login sample in [results.json](results.json)
+The five records in [results.json](results.json) came from an isolated n8n replay with local Mistral and disk writes enabled. Google Sheets was disabled for that replay. The first response below shows a classification error. Mistral treated the login failure as a Technical Question and routed it to IT/Security. The expected classification was Bug Report with routing to Engineering.
 
 ```json
 {
   "source": "Email",
   "raw_message": "Hi, I tried logging in this morning and keep getting a 403 error. My account is arcvault.io/user/jsmith. This started after your update last Tuesday.",
-  "category": "Bug Report",
+  "category": "Technical Question",
   "priority": "Medium",
   "confidence": 0.95,
-  "core_issue": "The customer is experiencing a login issue with a 403 error.",
+  "core_issue": "The customer reports an account access issue with a 403 error.",
   "extracted_entities": [
     "403",
-    "arcvault.io/user/jsmith"
+    "arcvault.io/user/jsmith",
+    "Tuesday"
   ],
-  "urgency_signal": "None stated",
-  "summary": "The customer is experiencing a login issue with a 403 error. The problem started after the update last Tuesday.",
+  "urgency_signal": "Account access issue",
+  "summary": "The customer reports an account access issue with a 403 error. The customer's account is arcvault.io/user/jsmith and the issue started after the update last Tuesday.",
   "escalation_flag": false,
-  "routing_destination": "Engineering",
+  "routing_destination": "IT/Security",
   "escalation_reason": null
 }
 ```
@@ -80,6 +81,10 @@ Example successful response from the original login sample in [results.json](res
 Missing or blank messages return 400 without writing. A failed Sheets operation returns 503 with a body such as `{"ticket_id":"AV-123","status":"sheets_write_failed","local_saved":true}`. Look for `output/<queue>/*-123.json` and check column A before resubmitting. One transient retry reuses the ID. A new POST creates a new ID. Model failures still reach both destinations as human escalations with blank analysis cells and original JSON nulls.
 
 ## Tests and replay
+
+The system prompt in [prompt documentation](docs/prompt-documentation.md) must match the system message in **Triage with Mistral**. The model assesses priority from impact independently of category. The schema, routing and escalation rules are unchanged.
+
+For the 300 synthetic cases, run `python evaluation/evaluate.py` with Python 3.10+, Node.js and local Ollama. It reads the exported workflow and writes the [evaluation report](evaluation/evaluation-report.md) without calling the webhook or writing tickets. Priority agreement uses the original category-based labels, so it does not directly measure the new impact-based policy.
 
 Run `node --test tests/sheets.test.cjs` from this repository with the installed n8n package. This uses a mocked Google transport and deterministic model fixtures. See [results and live test procedure](tests/RESULTS.md) for prerequisites and remaining checks.
 

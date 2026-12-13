@@ -40,7 +40,7 @@ Null fields display as empty cells, including the summary when analysis fails. [
 | Technical Question | IT/Security | Advise on setup and access |
 | Incident/Outage | Engineering | Investigate service reliability |
 
-Only the code selects a queue. A resolved incident can reach Engineering directly. Priority informs the receiving team and does not override routing.
+Only the code selects a queue. A resolved incident can reach Engineering directly. Mistral assesses priority from the stated impact independently of category. A workaround can reduce a bug's priority, while imminent suspension can raise a billing issue to High. Priority informs the receiving team and does not override routing or escalation.
 
 ## Escalation logic
 

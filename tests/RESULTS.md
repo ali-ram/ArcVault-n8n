@@ -4,12 +4,16 @@
 
 | Check | Passed | Failed | Scope |
 | --- | ---: | ---: | --- |
-| Node offline suite | 23 | 0 | 20 requested scenarios plus wiring, exhausted retries and combined reasons |
+| Node offline suite | 24 | 0 | 20 requested scenarios plus prompt consistency, wiring, exhausted retries and combined reasons |
+| Official sample replay | 5 | 0 | Isolated n8n and real Ollama, Sheets disabled. Each HTTP 200 response matched the local JSON |
+| Category and routing agreement | 4 | 1 | The login failure was classified as Technical Question and sent to IT/Security instead of Engineering |
+| Priority agreement | 3 | 2 | Feature suggestion and setup question received Medium instead of the prior Low reference |
+| Escalation agreement | 5 | 0 | Only the ongoing dashboard outage escalated |
 | Isolated n8n 2.50.9 import | 1 | 0 | Portable workflow, no OAuth needed |
 | Isolated webhook smoke run | 6 | 0 | Temporary test copy with fixture nodes replacing model and Sheets |
 | Google Sheets header readback | 2 | 0 | Drive connector read A1:O2 on Tickets and Tickets_Test |
 
-**Unexecuted** — all live n8n-to-Google checks below. The local instance had no Google Sheets OAuth2 credential. No production or test tickets were sent to Google. No AI evaluation dataset was run.
+**Unexecuted for the revised prompt** — live n8n-to-Google checks below. The [AI evaluation](../evaluation/evaluation-report.md) runs separately and sends no tickets to Google.
 
 Run `node --test tests/sheets.test.cjs` from the project root. Tested with Node 24.14.0 and the Windows npm installation of n8n 2.50.9. For a different installation set `N8N_HOME` to the n8n package directory containing node_modules/n8n-nodes-base. Only run against a trusted workflow export because the suite executes its JavaScript.
 

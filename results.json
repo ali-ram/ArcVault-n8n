@@ -2,33 +2,35 @@
   {
     "source": "Email",
     "raw_message": "Hi, I tried logging in this morning and keep getting a 403 error. My account is arcvault.io/user/jsmith. This started after your update last Tuesday.",
-    "category": "Bug Report",
+    "category": "Technical Question",
     "priority": "Medium",
     "confidence": 0.95,
-    "core_issue": "The customer is experiencing a login issue with a 403 error.",
+    "core_issue": "The customer reports an account access issue with a 403 error.",
     "extracted_entities": [
       "403",
-      "arcvault.io/user/jsmith"
+      "arcvault.io/user/jsmith",
+      "Tuesday"
     ],
-    "urgency_signal": "None stated",
-    "summary": "The customer is experiencing a login issue with a 403 error. The problem started after the update last Tuesday.",
+    "urgency_signal": "Account access issue",
+    "summary": "The customer reports an account access issue with a 403 error. The customer's account is arcvault.io/user/jsmith and the issue started after the update last Tuesday.",
     "escalation_flag": false,
-    "routing_destination": "Engineering",
+    "routing_destination": "IT/Security",
     "escalation_reason": null
   },
   {
     "source": "Web Form",
     "raw_message": "We'd love to see a bulk export feature for our audit logs. We're a compliance-heavy org and this would save us hours every month.",
     "category": "Feature Request",
-    "priority": "Low",
+    "priority": "Medium",
     "confidence": 0.95,
     "core_issue": "The customer requests a bulk export feature for their audit logs.",
     "extracted_entities": [
-      "bulk export feature",
-      "audit logs"
+      "bulk export",
+      "audit logs",
+      "compliance-heavy org"
     ],
     "urgency_signal": "None stated",
-    "summary": "The customer requests a bulk export feature for their audit logs. This would save the organization hours every month due to compliance requirements.",
+    "summary": "The customer requests a bulk export feature for their audit logs. The customer mentions that they are a compliance-heavy organization and this feature would save them hours every month.",
     "escalation_flag": false,
     "routing_destination": "Product",
     "escalation_reason": null
@@ -39,14 +41,14 @@
     "category": "Billing Issue",
     "priority": "Medium",
     "confidence": 0.95,
-    "core_issue": "The customer reports an invoice discrepancy.",
+    "core_issue": "The customer reports an invoice charge of $1,240, which is higher than their contract rate of $980/month.",
     "extracted_entities": [
-      "Invoice #8821",
       "$1,240",
-      "$980/month"
+      "$980",
+      "Invoice #8821"
     ],
-    "urgency_signal": "The invoice shows a charge of $1,240, but our contract rate is $980/month",
-    "summary": "The customer reports an invoice discrepancy. Invoice #8821 shows a charge of $1,240, but the contract rate is $980/month.",
+    "urgency_signal": "Can someone look into this?",
+    "summary": "The customer reports an invoice charge of $1,240, which is higher than their contract rate of $980/month. The customer has requested an investigation.",
     "escalation_flag": false,
     "routing_destination": "Billing",
     "escalation_reason": null
@@ -55,15 +57,15 @@
     "source": "Email",
     "raw_message": "I'm not sure if this is the right place to ask, but is there a way to set up SSO with Okta? We're evaluating switching our auth provider.",
     "category": "Technical Question",
-    "priority": "Low",
+    "priority": "Medium",
     "confidence": 0.95,
-    "core_issue": "The customer is inquiring about setting up Single Sign-On (SSO) with Okta.",
+    "core_issue": "The customer asks about setting up Single Sign-On (SSO) with Okta.",
     "extracted_entities": [
       "SSO",
       "Okta"
     ],
     "urgency_signal": "None stated",
-    "summary": "The customer is inquiring about setting up Single Sign-On (SSO) with Okta. This is related to the evaluation of a new authentication provider.",
+    "summary": "The customer asks about setting up Single Sign-On (SSO) with Okta. The customer is considering switching their authentication provider.",
     "escalation_flag": false,
     "routing_destination": "IT/Security",
     "escalation_reason": null
@@ -74,12 +76,13 @@
     "category": "Incident/Outage",
     "priority": "High",
     "confidence": 0.95,
-    "core_issue": "The customer reports that the dashboard stopped loading.",
+    "core_issue": "The customer reports that the dashboard stopped loading for them around 2pm EST.",
     "extracted_entities": [
+      "dashboard",
       "2pm EST"
     ],
     "urgency_signal": "Multiple users affected",
-    "summary": "The customer reports that the dashboard stopped loading. This issue appears to affect multiple users around 2pm EST.",
+    "summary": "The customer reports that the dashboard stopped loading for them around 2pm EST. The customer states that multiple users are affected.",
     "escalation_flag": true,
     "routing_destination": "Human Escalation",
     "escalation_reason": "Active service disruption"

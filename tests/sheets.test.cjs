@@ -11,6 +11,18 @@ const headers = fs.readFileSync(path.join(__dirname, '../docs/tickets.csv'), 'ut
 const node = name => workflow.nodes.find(n => n.name === name);
 const params = name => node(name).parameters;
 const sheet = node('Save to Google Sheets');
+test('Documented prompts match the Ollama request', () => {
+  const docs = fs.readFileSync(path.join(__dirname, '../docs/prompt-documentation.md'), 'utf8').replaceAll('\r\n','\n');
+  // Match the opening fence length so JSON examples inside the system prompt stay intact.
+  const prompts = [...docs.matchAll(/^(`{3,})text\n([\s\S]*?)\n\1$/gm)].map(match => match[2]);
+  assert.equal(prompts.length, 2);
+  const template = params('Triage with Mistral').jsonBody;
+  const body = JSON.parse(template.slice(3,-2).replace('$json.body.message', '"{{ $json.body.message }}"'));
+  assert.deepEqual(body.messages, [
+    { role: 'system', content: prompts[0] },
+    { role: 'user', content: prompts[1] },
+  ]);
+});
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'arcvault-'));
 test.after(() => fs.rmSync(temp, {recursive:true, force:true}));
 let id = 0;
