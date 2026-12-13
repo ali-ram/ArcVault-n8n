@@ -84,7 +84,7 @@ Missing or blank messages return 400 without writing. A failed Sheets operation 
 
 ## Tests and replay
 
-The system prompt in [prompt documentation](docs/prompt-documentation.md) must match the system message in **Triage with Mistral**. The model assesses priority from impact independently of category. The model schema and escalation rules are unchanged.
+The entire [system prompt](docs/prompt-documentation.md) is embedded in **Triage with Mistral**. Its two labeled examples illustrate how questions can report a malfunction or a billing problem. The customer message is sent separately as `{{ $json.body.message }}`. This keeps channel information and reference labels out of the model input. The examples may bias predictions toward similar cases, so check category confusion and priority agreement after prompt changes.
 
 For one pooled Mistral-only evaluation across all 300 synthetic cases, run `python evaluation/evaluate.py` with Python 3.10+, Node.js and local Ollama. It reads the exported workflow and writes the [evaluation report](evaluation/evaluation-report.md) without calling the webhook or writing tickets. The script ignores legacy split tags and reports macro F1, precision and recall across all five categories. Use the same dataset revision when comparing runs.
 

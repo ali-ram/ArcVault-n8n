@@ -13,14 +13,13 @@ const params = name => node(name).parameters;
 const sheet = node('Save to Google Sheets');
 test('Documented prompts match the Ollama request', () => {
   const docs = fs.readFileSync(path.join(__dirname, '../docs/prompt-documentation.md'), 'utf8').replaceAll('\r\n','\n');
-  // Match the opening fence length so JSON examples inside the system prompt stay intact.
-  const prompts = [...docs.matchAll(/^(`{3,})text\n([\s\S]*?)\n\1$/gm)].map(match => match[2]);
-  assert.equal(prompts.length, 2);
+  const prompt = docs.match(/^```text\n([\s\S]*?)\n```$/m)?.[1];
+  assert.ok(prompt, 'Missing system prompt in Markdown text block');
   const template = params('Triage with Mistral').jsonBody;
   const body = JSON.parse(template.slice(3,-2).replace('$json.body.message', '"{{ $json.body.message }}"'));
   assert.deepEqual(body.messages, [
-    { role: 'system', content: prompts[0] },
-    { role: 'user', content: prompts[1] },
+    { role: 'system', content: prompt },
+    { role: 'user', content: '{{ $json.body.message }}' },
   ]);
 });
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'arcvault-'));
