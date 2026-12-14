@@ -2,6 +2,8 @@
 
 ## System design
 
+I chose Mistral 7B Instruct (`mistral-local:v0.3`) because the quantized model fits the available hardware and runs locally through Ollama without per-request API fees. On the assessment machine, Ollama reported about 4.6 GiB of GPU memory in use with a 4,096-token context. The model needs memory for both its weights and the context, so longer requests can increase hardware requirements. Ollama's JSON Schema support lets ArcVault request classification, entity extraction and a summary in one call, then validate the result in JavaScript before routing.
+
 A POST to `/webhook/arcvault/intake` starts one n8n execution. The **Triage with Mistral** URL expression supplies the Ollama endpoint only for a nonblank text message. Otherwise the HTTP node has no URL and passes its error to routing. **Route and escalate** checks the original input and sends invalid requests through its error output to **Return record** for HTTP 400. Neither persistence branch runs. **Triage with Mistral** sends the original message to Ollama once, with a separate system prompt and a JSON schema.
 
 **Route and escalate** reads the source and original message from **Intake**, validates the model output, joins the two summary sentences and applies deterministic policy. The first summary sentence supplies `core_issue`. All matching reasons are joined in `escalation_reason`, which is null for standard routing. If Ollama fails or returns invalid data, the same node prepares a human escalation with the original request intact.
@@ -70,4 +72,4 @@ A synchronous request waits for local inference, disk I/O and the Sheets upsert.
 
 ## Phase 2 improvements
 
-With another week, review ambiguous tickets with support staff, especially resolved disruptions and invoices spanning multiple periods. Compare their decisions with model outputs to refine the prompt and confidence threshold. Test recovery from interrupted writes and add authenticated intake before exposing the webhook externally.
+With another week, I would expand the synthetic dataset with authorized, de-identified customer tickets labeled by support staff. I would use recurring classification errors to refine the prompt and reserve a separate set of tickets for testing. On that same test set, I would compare Mistral with other language models and test whether adding a second LLM to review and flag errors improves the final results. I would measure macro F1, missed escalations and response time against the current workflow, with staff checking summaries for factual accuracy.

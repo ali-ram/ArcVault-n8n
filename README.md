@@ -55,26 +55,26 @@ function Submit-ArcVaultRequest($source, $message) {
 Submit-ArcVaultRequest 'Email' 'How can I configure notifications?'
 ```
 
-The **historical Mistral-only** records in [results.json](results.json) came from an isolated n8n replay with local Mistral and disk writes enabled. Google Sheets was disabled for that replay. The example below reproduces the first historical record. It shows a classification error. Mistral treated the login failure as a Technical Question and routed it to IT/Security. The expected classification was Bug Report with routing to Engineering.
+[results.json](results.json) contains the five original assessment requests processed by the published workflow with local Mistral and Google Sheets enabled. The first record below shows a false escalation. Mistral interpreted one user's 403 login error as an active outage. The message supports a Bug Report for Engineering and gives no evidence of wider disruption.
 
 ```json
 {
   "source": "Email",
   "raw_message": "Hi, I tried logging in this morning and keep getting a 403 error. My account is arcvault.io/user/jsmith. This started after your update last Tuesday.",
-  "category": "Technical Question",
+  "category": "Incident/Outage",
   "priority": "Medium",
   "confidence": 0.95,
-  "core_issue": "The customer reports an account access issue with a 403 error.",
+  "core_issue": "The customer reports a 403 error when trying to log in to their account arcvault.io/user/jsmith.",
   "extracted_entities": [
-    "403",
+    "403 error",
     "arcvault.io/user/jsmith",
     "Tuesday"
   ],
-  "urgency_signal": "Account access issue",
-  "summary": "The customer reports an account access issue with a 403 error. The customer's account is arcvault.io/user/jsmith and the issue started after the update last Tuesday.",
-  "escalation_flag": false,
-  "routing_destination": "IT/Security",
-  "escalation_reason": null
+  "urgency_signal": "The incident started after your update last Tuesday",
+  "summary": "The customer reports a 403 error when trying to log in to their account arcvault.io/user/jsmith. The incident started after your update last Tuesday.",
+  "escalation_flag": true,
+  "routing_destination": "Human Escalation",
+  "escalation_reason": "Active service disruption"
 }
 ```
 

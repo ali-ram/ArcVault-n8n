@@ -4,7 +4,9 @@
 
 All 26 offline tests passed with `node --test tests/sheets.test.cjs`. They cover the single Mistral request configuration, prompt consistency, routing, invalid output, escalation boundaries, queue records, Sheets mapping and retries. No live model or Google requests were made in this check.
 
-Before the twelve-field update, an isolated n8n run with local Mistral and a simulated Sheets writer passed seven webhook checks. Missing, blank and numeric messages returned 400 with no writes. Normal success and recovery after one transient failure returned 200 with ten fields matching the local file. Authentication failure and exhausted retries returned 503 with a verified local file. Merge ran once on each success. Live Google Sheets remains unverified for this export.
+On December 14, 2026, the published workflow processed all five official samples with local Mistral and Google Sheets enabled (executions 203–207). Each HTTP 200 response matched the local queue file and the Sheets node's 15-column output contained an identical `record_json`. The spreadsheet was not independently read back. [The five responses](../results.json) preserve the model outputs unchanged.
+
+Four of five categories and destinations matched the intended handling. The individual 403 login failure was incorrectly escalated as an active outage. All five confidence scores were 0.95. The invoice and SSO question received High and Medium priority respectively, above the expected Medium and Low.
 
 ## Prior Google Sheets integration checks
 
@@ -21,7 +23,7 @@ Before the twelve-field update, an isolated n8n run with local Mistral and a sim
 | Isolated webhook smoke run | 6 | 0 | Temporary test copy with fixture nodes replacing model and Sheets |
 | Google Sheets header readback | 2 | 0 | Drive connector read A1:O2 on Tickets and Tickets_Test |
 
-**Unexecuted for the current export** — live n8n-to-Google checks below. The [AI evaluation](../evaluation/evaluation-report.md) runs separately and sends no tickets to Google.
+The live procedure below covers additional checks such as spreadsheet readback and failure handling. The [AI evaluation](../evaluation/evaluation-report.md) runs separately and sends no tickets to Google.
 
 Run `node --test tests/sheets.test.cjs` from the project root. Tested with Node 24.14.0 and the Windows npm installation of n8n 2.50.9. For a different installation set `N8N_HOME` to the n8n package directory containing node_modules/n8n-nodes-base. Only run against a trusted workflow export because the suite executes its JavaScript.
 
